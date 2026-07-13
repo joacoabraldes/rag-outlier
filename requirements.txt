@@ -1,0 +1,14 @@
+fastapi>=0.115.0
+uvicorn>=0.30.0
+pydantic>=2.8.2
+python-dotenv>=1.0.1
+openai>=1.40.0
+sentence-transformers>=3.0.1
+pdfplumber>=0.11.0
+numpy>=1.26.0
+tiktoken>=0.7.0
+psycopg[binary]>=3.2.0
+psycopg_pool>=3.2.0
+pgvector>=0.3.0
+tenacity>=9.0.0
+google-cloud-storage>=2.18.0
