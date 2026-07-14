@@ -276,12 +276,35 @@ async def extract_retrieval_filter(
         if canon and canon not in section_in:
             section_in.append(canon)
 
+    # Report the same file set that went into the where-clause: the LLM's
+    # picks PLUS the compact-date tokens ("20260609") resolved localmente.
+    # Si esto no se mergea, el badge de debug (y el eval) dicen "sin filtro
+    # de archivo" mientras el where sí filtra por archivo.
+    reported_files = _sanitize_source_files(
+        extracted.get("source_file_in") or [], file_dates
+    )
+    reported_files.extend(
+        f
+        for f in _files_from_compact_date_tokens(query, file_dates)
+        if f not in reported_files
+    )
+
+    # explicit_files: archivos respaldados por evidencia determinística en la
+    # query (token de fecha compacta, o un día puntual date_from == date_to).
+    # El fallback de retrieval solo se "encierra" en estos — los source_file_in
+    # que emite el LLM sin fecha suelen ser alucinados por tema y encerrarse
+    # en un archivo equivocado es peor que buscar sin filtro.
+    explicit_files = _files_from_compact_date_tokens(query, file_dates)
+    if clamped_df and clamped_dt and clamped_df == clamped_dt:
+        for fname, fdate in file_dates.items():
+            if fdate == clamped_df and fname not in explicit_files:
+                explicit_files.append(fname)
+
     return {
         "where": where,
+        "explicit_files": explicit_files,
         "extracted": {
-            "source_file_in": _sanitize_source_files(
-                extracted.get("source_file_in") or [], file_dates
-            ),
+            "source_file_in": reported_files,
             "date_from": clamped_df,
             "date_to": clamped_dt,
             "section_in": section_in,

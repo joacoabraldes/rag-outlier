@@ -46,12 +46,13 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core.config import RERANK_TOP_N, TOP_K  # noqa: E402
+from api.routes import _retrieve_chunks_with_filter_fallback  # noqa: E402
+from core.config import RERANK_TOP_N  # noqa: E402
 from core.filter_extractor import extract_retrieval_filter  # noqa: E402
 from core.query_rewriter import rewrite_standalone  # noqa: E402
 from core.reranker import rerank  # noqa: E402
 from core.router import classify_intent  # noqa: E402
-from core.vectorstore import get_collection_summary_async, query_chunks_async  # noqa: E402
+from core.vectorstore import get_collection_summary_async  # noqa: E402
 
 DEFAULT_GOLDEN = ROOT / "tests" / "eval" / "golden.jsonl"
 
@@ -101,14 +102,14 @@ async def run_case(entry: Dict[str, Any]) -> Dict[str, Any]:
     used_fallback = False
     if needs_retrieval:
         filter_info = await extract_retrieval_filter(retrieval_query, collection_summary)
-        where = filter_info.get("where")
-        chunks = await query_chunks_async(retrieval_query, k=TOP_K, where=where)
-        # Mirror routes.py: if the filter zeroed everything out, try without it.
-        # Otherwise the eval reports "0 chunks" while the user-facing app would
-        # actually retry and find results.
-        if not chunks and where is not None:
-            chunks = await query_chunks_async(retrieval_query, k=TOP_K, where=None)
-            used_fallback = True
+        # Same code path as /chat — reuse the progressive fallback instead of
+        # mirroring it here (mirrors drift and the eval stops measuring lo
+        # que la app realmente hace).
+        chunks, used_fallback = await _retrieve_chunks_with_filter_fallback(
+            retrieval_query,
+            where=filter_info.get("where"),
+            explicit_files=filter_info.get("explicit_files"),
+        )
 
     # 3) Rerank if retrieval is needed and we got something.
     if needs_retrieval and chunks:

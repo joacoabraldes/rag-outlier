@@ -71,8 +71,19 @@ def _build_context(chunks: list) -> tuple[str, list]:
 async def _retrieve_chunks_with_filter_fallback(
     retrieval_query: str,
     where: dict | None,
+    explicit_files: list | None = None,
 ) -> tuple[list, bool]:
-    """Run filtered retrieval and retry without filters if it returns no chunks."""
+    """Filtered retrieval with progressive relaxation when it returns no chunks.
+
+    1. Try with the full ``where``.
+    2. If empty and hay ``explicit_files`` (archivos derivados
+       determinísticamente de la query: token de fecha compacta o día puntual
+       — NO los source_file_in que emite el LLM, que suelen ser alucinados
+       por tema), retry encerrado en esos archivos. El piso de similitud se
+       desactiva porque dentro de un archivo pedido por el usuario ningún
+       chunk es "ruido global".
+    3. Last resort: drop every filter.
+    """
     chunks = await query_chunks_async(
         retrieval_query,
         k=TOP_K,
@@ -80,6 +91,16 @@ async def _retrieve_chunks_with_filter_fallback(
     )
     if chunks or where is None:
         return chunks, False
+
+    if explicit_files:
+        chunks = await query_chunks_async(
+            retrieval_query,
+            k=TOP_K,
+            where={"source_file": {"$in": list(explicit_files)}},
+            similarity_threshold=0.0,
+        )
+        if chunks:
+            return chunks, True
 
     fallback_chunks = await query_chunks_async(
         retrieval_query,
@@ -220,6 +241,7 @@ async def _prepare_chat(req: ChatRequest, trace: RequestTrace) -> dict:
             chunks, used_fallback = await _retrieve_chunks_with_filter_fallback(
                 retrieval_query,
                 where=filter_info.get("where"),
+                explicit_files=filter_info.get("explicit_files"),
             )
             dt_q = (time.perf_counter() - t_q) * 1000
             sp.set(k=TOP_K, n_chunks=len(chunks), fallback=used_fallback)
