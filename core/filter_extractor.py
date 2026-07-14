@@ -276,9 +276,9 @@ async def extract_retrieval_filter(
         if canon and canon not in section_in:
             section_in.append(canon)
 
-    # Report the same file set that went into the where-clause: the LLM's
-    # picks PLUS the compact-date tokens ("20260609") resolved localmente.
-    # Si esto no se mergea, el badge de debug (y el eval) dicen "sin filtro
+    # Reportar el mismo set de archivos que entró al where: los que emitió
+    # el LLM MÁS los resueltos localmente por token de fecha compacta
+    # ("20260609"). Sin este merge, el debug (y el eval) dicen "sin filtro
     # de archivo" mientras el where sí filtra por archivo.
     reported_files = _sanitize_source_files(
         extracted.get("source_file_in") or [], file_dates

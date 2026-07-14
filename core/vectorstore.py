@@ -34,8 +34,8 @@ from core.embedder import embed_query, embed_texts
 # RRF tuning knobs
 # ---------------------------------------------------------------------------
 
-# Standard suavizado constant from the original RRF paper. Aplasta el efecto
-# de "estar primero" lo suficiente como para que un falso #1 no domine.
+# Constante de suavizado estándar del paper original de RRF. Aplasta el
+# efecto de "estar primero" lo suficiente como para que un falso #1 no domine.
 _RRF_K = 60
 
 # Candidatos que pide cada ranker. Más fanout = mejor recall de fusión a
@@ -341,7 +341,7 @@ def query_chunks(
         [embedding, query]            # CTE q
         + where_params + [_RRF_FANOUT]  # vec WHERE + LIMIT
         + where_params + [_RRF_FANOUT]  # bm25 WHERE + LIMIT
-        + [_RRF_K, _RRF_K]            # rrf suavizado constants
+        + [_RRF_K, _RRF_K]            # constantes de suavizado RRF
         + [k]                          # final LIMIT
     )
 

@@ -73,16 +73,16 @@ async def _retrieve_chunks_with_filter_fallback(
     where: dict | None,
     explicit_files: list | None = None,
 ) -> tuple[list, bool]:
-    """Filtered retrieval with progressive relaxation when it returns no chunks.
+    """Retrieval filtrado con relajación progresiva si no devuelve chunks.
 
-    1. Try with the full ``where``.
-    2. If empty and hay ``explicit_files`` (archivos derivados
+    1. Intenta con el ``where`` completo.
+    2. Si dio vacío y hay ``explicit_files`` (archivos derivados
        determinísticamente de la query: token de fecha compacta o día puntual
        — NO los source_file_in que emite el LLM, que suelen ser alucinados
-       por tema), retry encerrado en esos archivos. El piso de similitud se
-       desactiva porque dentro de un archivo pedido por el usuario ningún
+       por tema), reintenta encerrado en esos archivos. El piso de similitud
+       se desactiva porque dentro de un archivo pedido por el usuario ningún
        chunk es "ruido global".
-    3. Last resort: drop every filter.
+    3. Último recurso: descartar todos los filtros.
     """
     chunks = await query_chunks_async(
         retrieval_query,

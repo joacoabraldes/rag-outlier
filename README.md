@@ -41,7 +41,7 @@ Terminal / app consumidora (header X-API-Key)
 
 ```bash
 pip install -r requirements.txt
-cp .env.example .env       # completar OPENAI_API_KEY, DATABASE_URL, credenciales GCS, API_KEYS
+# Crear .env con las variables de la sección "Variables de entorno" (abajo)
 
 # Migraciones (idempotentes)
 psql "$DATABASE_URL" -f schema/00_setup.sql
@@ -149,6 +149,34 @@ spans por etapa, tokens reales por modelo y costo estimado.
 
 ## Variables de entorno
 
-Ver [.env.example](.env.example). Obligatorias: `OPENAI_API_KEY`,
-`DATABASE_URL`, `GCS_BUCKET` (+ credenciales GCS para ingesta/URLs y
-`API_KEYS` en cualquier deploy real).
+Obligatorias (`validate_config()` corta el arranque si faltan):
+
+| Variable | Descripción |
+|---|---|
+| `OPENAI_API_KEY` | Key de OpenAI (respuestas + clasificación) |
+| `DATABASE_URL` | Postgres con pgvector (`postgresql://user:pass@host:5432/db`) |
+| `GCS_BUCKET` | Bucket de PDFs (default `outlier-informes-clean-production`) |
+
+Necesarias en cualquier deploy real:
+
+| Variable | Descripción |
+|---|---|
+| `API_KEYS` | CSV de keys válidas para `X-API-Key`. Vacía = auth off (solo dev) |
+| `GOOGLE_APPLICATION_CREDENTIALS` | JSON del service account (ingesta + signed URLs). Sin esto, la ingesta usa ADC y las signed URLs fallan |
+
+Opcionales (defaults en `core/config.py`):
+
+| Variable | Default | Descripción |
+|---|---|---|
+| `OPENAI_MODEL` | `gpt-5-mini` | LLM de respuestas |
+| `OPENAI_MODEL_FAST` | `gpt-4.1-nano` | Router, rewriter, secciones, tags, filtros |
+| `EMBEDDING_MODEL` | `paraphrase-multilingual-MiniLM-L12-v2` | Embedder local (384 dims) |
+| `GCS_PREFIX` | *(vacío)* | Subcarpeta del bucket |
+| `SIGNED_URL_TTL_S` | `900` | Vencimiento de las signed URLs |
+| `INGEST_DELETE_MISSING` | `true` | Borrar del índice los blobs que desaparecen del bucket |
+| `TOP_K` / `RERANK_TOP_N` | `8` / `5` | Candidatos de retrieval / sobrevivientes del rerank |
+| `SIMILARITY_THRESHOLD_RETRIEVAL` | `0.30` | Piso de similitud coseno para chunks solo-vec |
+| `CHUNK_TARGET_TOKENS` / `CHUNK_MAX_TOKENS` | `400` / `700` | Tamaño del chunking semántico |
+| `ALLOWED_ORIGINS` | localhost | CSV de orígenes CORS |
+| `DB_STATEMENT_TIMEOUT_S` | `15` | Timeout de statements en Postgres |
+| `LOG_FORMAT` | `pretty` | `json` para prod (GCP-friendly) |

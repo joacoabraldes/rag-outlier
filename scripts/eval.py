@@ -102,9 +102,9 @@ async def run_case(entry: Dict[str, Any]) -> Dict[str, Any]:
     used_fallback = False
     if needs_retrieval:
         filter_info = await extract_retrieval_filter(retrieval_query, collection_summary)
-        # Same code path as /chat — reuse the progressive fallback instead of
-        # mirroring it here (mirrors drift and the eval stops measuring lo
-        # que la app realmente hace).
+        # Mismo code path que /chat: se reutiliza el fallback progresivo en
+        # vez de espejarlo acá — los espejos divergen y el eval deja de medir
+        # lo que la app realmente hace.
         chunks, used_fallback = await _retrieve_chunks_with_filter_fallback(
             retrieval_query,
             where=filter_info.get("where"),
