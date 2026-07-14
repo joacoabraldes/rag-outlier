@@ -43,7 +43,7 @@ def list_pdf_blobs() -> List[Dict]:
 
     Returns [{"blob_name", "source_file", "generation", "md5_hash",
     "size", "updated"}, ...]. ``source_file`` es el basename — es lo que
-    se persiste en report_chunks.source_file.
+    se persiste en outlier_chunks.source_file.
     """
     out: List[Dict] = []
     for blob in get_client().list_blobs(GCS_BUCKET, prefix=GCS_PREFIX or None):

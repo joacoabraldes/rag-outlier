@@ -19,7 +19,7 @@ gs://outlier-informes-clean-production/   (read-only: escriben curador/STL)
 ingestion/runner.py  ── diff incremental contra ingest_manifest (generation/md5)
         │  pdfplumber → chunking semántico → secciones + topic tags (LLM)
         ▼
-Postgres + pgvector (report_chunks + ingest_manifest)
+Postgres + pgvector (outlier_chunks + ingest_manifest)
         │
         ▼
 API FastAPI ── /chat (SSE o JSON) · /search · /documents · signed URLs

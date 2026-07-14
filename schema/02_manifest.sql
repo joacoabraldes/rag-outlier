@@ -11,7 +11,7 @@
 
 CREATE TABLE IF NOT EXISTS ingest_manifest (
     blob_name       text PRIMARY KEY,   -- nombre completo del blob en el bucket
-    source_file     text NOT NULL,      -- basename usado en report_chunks.source_file
+    source_file     text NOT NULL,      -- basename usado en outlier_chunks.source_file
     gcs_generation  bigint,             -- generation de GCS (cambia con cada overwrite)
     md5_hash        text,               -- md5 base64 del blob (segunda línea de defensa)
     pub_date        date,               -- fecha inferida del nombre del archivo

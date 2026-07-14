@@ -8,7 +8,7 @@ Public interface used by the rest of the app:
 - ``get_collection_summary`` / ``get_collection_summary_async``
 
 Embeddings are computed locally with sentence-transformers (384 dims)
-and stored alongside chunk metadata in ``report_chunks``.
+and stored alongside chunk metadata in ``outlier_chunks``.
 
 Retrieval uses **hybrid search via Reciprocal Rank Fusion (RRF)**:
 - Vec ranker: pgvector cosine (HNSW index on ``embedding``).
@@ -188,7 +188,7 @@ def _row_to_chunk(row: Tuple) -> Dict:
 
 
 _INSERT_SQL = """
-    INSERT INTO report_chunks (
+    INSERT INTO outlier_chunks (
         chunk_id, source_file, pub_date, page_number,
         block_index, block_header, section, chunk_index,
         text_chunk, topic_keys, topic_tags, embedding
@@ -210,7 +210,7 @@ _INSERT_SQL = """
 
 
 def add_chunks(chunks: List[Dict], collection_name: Optional[str] = None) -> None:
-    """Compute embeddings locally and upsert into report_chunks."""
+    """Compute embeddings locally and upsert into outlier_chunks."""
     if not chunks:
         return
 
@@ -250,7 +250,7 @@ _RRF_SQL_TEMPLATE = """
     vec_top AS (
         SELECT chunk_id,
                embedding <=> (SELECT qv FROM q) AS dist
-        FROM report_chunks
+        FROM outlier_chunks
         WHERE 1=1{where_sql}
         ORDER BY embedding <=> (SELECT qv FROM q)
         LIMIT %s
@@ -263,7 +263,7 @@ _RRF_SQL_TEMPLATE = """
     bm25_top AS (
         SELECT chunk_id,
                ts_rank_cd(text_tsv, (SELECT qts FROM q)) AS score
-        FROM report_chunks
+        FROM outlier_chunks
         WHERE text_tsv @@ (SELECT qts FROM q){where_sql}
         ORDER BY ts_rank_cd(text_tsv, (SELECT qts FROM q)) DESC
         LIMIT %s
@@ -305,7 +305,7 @@ _RRF_SQL_TEMPLATE = """
         s.vec_rnk,
         s.bm25_rnk
     FROM scored s
-    JOIN report_chunks r ON r.chunk_id = s.chunk_id
+    JOIN outlier_chunks r ON r.chunk_id = s.chunk_id
     ORDER BY s.rrf_score DESC
     LIMIT %s
 """
@@ -411,7 +411,7 @@ def get_collection_summary(
 
     pool = get_pool()
     with pool.connection() as conn, conn.cursor() as cur:
-        cur.execute("SELECT count(*) FROM report_chunks")
+        cur.execute("SELECT count(*) FROM outlier_chunks")
         total_chunks = cur.fetchone()[0]
 
         if total_chunks == 0:
@@ -427,7 +427,7 @@ def get_collection_summary(
             cur.execute(
                 """
                 SELECT source_file, MAX(pub_date) AS latest
-                FROM report_chunks
+                FROM outlier_chunks
                 WHERE source_file <> ''
                 GROUP BY source_file
                 """
@@ -437,7 +437,7 @@ def get_collection_summary(
                 file_dates[source_file] = latest.isoformat() if latest else ""
 
             cur.execute(
-                "SELECT MIN(pub_date), MAX(pub_date) FROM report_chunks WHERE pub_date IS NOT NULL"
+                "SELECT MIN(pub_date), MAX(pub_date) FROM outlier_chunks WHERE pub_date IS NOT NULL"
             )
             date_min, date_max = cur.fetchone()
 
@@ -474,15 +474,15 @@ async def get_collection_summary_async(
 
 
 def truncate_collection() -> int:
-    """Delete all rows from report_chunks and return the count removed.
+    """Delete all rows from outlier_chunks and return the count removed.
 
     Used by ingest --reset and tests that need a clean slate.
     """
     pool = get_pool()
     with pool.connection() as conn, conn.cursor() as cur:
-        cur.execute("SELECT count(*) FROM report_chunks")
+        cur.execute("SELECT count(*) FROM outlier_chunks")
         n = cur.fetchone()[0]
-        cur.execute("TRUNCATE report_chunks")
+        cur.execute("TRUNCATE outlier_chunks")
         conn.commit()
     _summary_cache.clear()
     return n
@@ -499,7 +499,7 @@ def delete_chunks_by_file(source_file: str) -> int:
     pool = get_pool()
     with pool.connection() as conn, conn.cursor() as cur:
         cur.execute(
-            "DELETE FROM report_chunks WHERE source_file = %s", (source_file,)
+            "DELETE FROM outlier_chunks WHERE source_file = %s", (source_file,)
         )
         n = cur.rowcount
         conn.commit()

@@ -7,7 +7,7 @@ Usage:
     python scripts/ingest.py --force             # reprocesa todo
     python scripts/ingest.py --pdf-dir ./docs    # modo dev: directorio local
     python scripts/ingest.py --skip-tags --skip-sections
-    python scripts/ingest.py --reset             # TRUNCATE report_chunks antes
+    python scripts/ingest.py --reset             # TRUNCATE outlier_chunks antes
 """
 
 import argparse
@@ -53,13 +53,13 @@ def main():
     parser.add_argument(
         "--reset",
         action="store_true",
-        help="TRUNCATE report_chunks antes de indexar (implica --force)",
+        help="TRUNCATE outlier_chunks antes de indexar (implica --force)",
     )
     args = parser.parse_args()
 
     if args.reset:
         n = truncate_collection()
-        print(f"report_chunks vaciada ({n} filas eliminadas).\n")
+        print(f"outlier_chunks vaciada ({n} filas eliminadas).\n")
         args.force = True
 
     try:
