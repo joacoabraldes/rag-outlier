@@ -52,7 +52,7 @@ rag-outlier/
 │   ├── manifest.py      # tabla ingest_manifest (estado por blob)
 │   └── runner.py        # diff por generation/md5, delete-then-insert,
 │                        #   advisory lock pg, INGEST_DELETE_MISSING
-├── schema/              # 00_setup (report_chunks) / 01_fts / 02_manifest
+├── schema/              # 00_setup (outlier_chunks) / 01_fts / 02_manifest
 ├── scripts/             # ingest.py (CLI = mismo runner), eval.py, trace_stats.py
 └── tests/               # test_retrieval_fallback + eval/golden.jsonl
 ```
@@ -63,7 +63,7 @@ rag-outlier/
    lista el bucket → compara `generation`/`md5` contra `ingest_manifest` →
    procesa SOLO lo nuevo/cambiado (pdfplumber → bloques por headers ALL-CAPS →
    sección vía LLM → chunking semántico → topic tags vía LLM → embeddings →
-   delete-then-insert en `report_chunks`) → blobs desaparecidos del bucket se
+   delete-then-insert en `outlier_chunks`) → blobs desaparecidos del bucket se
    eliminan del índice. Nunca escribe en el bucket.
 2. **Consulta** (`/chat`): rewrite condicional → router + summary + filtros en
    paralelo → retrieval híbrido RRF filtrado → rerank → LLM con citas.
@@ -91,35 +91,54 @@ rag-outlier/
   que antes; upsertear solo dejaría huérfanos.
 - **Auth mínima viable**: una API key compartida por consumidor en `API_KEYS`
   (CSV). `/health` y `/ready` quedan abiertos para probes.
+- **Tabla propia en la Supabase compartida** (decisión Joaco 2026-07-13): la
+  tabla de este servicio se llama `outlier_chunks` (índices `oc_*`) y convive
+  con `report_chunks` de rag_chatbot en la misma DB, sin duplicados. Los
+  prefijos de índice distintos son obligatorios: con `IF NOT EXISTS` y el
+  nombre `rc_*` ya tomado, el índice nuevo no se crearía silenciosamente.
+  Migrar a proyecto propio después = cambiar `DATABASE_URL` + migraciones.
+- **Fallback progresivo de retrieval** (`api/routes.py`): si el `where`
+  compuesto da 0 chunks, primero se reintenta encerrado en `explicit_files`
+  (archivos derivados determinísticamente de la query — token `YYYYMMDD` o
+  día puntual resuelto contra `file_dates`; NO los `source_file_in` del LLM,
+  que alucina archivos por tema) con threshold de similitud 0, y recién
+  después se descartan todos los filtros. `scripts/eval.py` reutiliza esta
+  misma función en vez de espejarla.
 
-## Estado actual (2026-07-13)
+## Estado actual (2026-07-14)
 
-- **Verificado E2E contra el bucket real**: 27 PDFs (nombres estandarizados
-  `IE_`, `LCD_`, `PS_` + `YYYYMMDD`), 296 chunks, 0 errores. Ingesta
-  incremental probada (nuevo/sin cambios/modificado/borrado). Endpoints
-  probados con Postgres local; auth 401 OK.
-- **DB**: el `.env` apunta a la MISMA Supabase de `rag_chatbot` (tiene `fx`,
-  `forex` y `report_chunks` con ~378 chunks del corpus viejo
-  `Las Claves del dia *.pdf`). `ingest_manifest` ya creada.
-  ⚠️ **Decisión pendiente**: si se ingesta el bucket en esta misma tabla van a
-  convivir duplicados (mismo informe con nombre viejo y nuevo). Opciones:
-  DB/branch nuevo para este servicio, o `scripts/ingest.py --reset` (trunca
-  report_chunks — rompe el corpus de rag_chatbot que usa la misma tabla).
-- **GCS**: la máquina de Joaco tiene gcloud ADC con acceso de lectura al
-  bucket. Las **signed URLs NO funcionan con ADC de usuario** (no puede
-  firmar) — hace falta un service account con clave JSON
-  (`GOOGLE_APPLICATION_CREDENTIALS`).
-- **Git**: commit inicial local, **sin push** todavía a
-  `github.com/joacoabraldes/rag-outlier`.
+- **Índice real poblado**: `outlier_chunks` en la Supabase compartida con
+  27 PDFs del bucket (`IE_` = Informe Especial, `LCD_` = Resumen Diario /
+  Las Claves del Día, `PS_` = Pulso de la Semana; fechas 2025-12-05 →
+  2026-07-06), 296 chunks, 0 errores. `report_chunks` de rag_chatbot quedó
+  intacta (378 filas). `ingest_manifest`: 27 blobs `ok`.
+- **Endpoints verificados contra el índice real**: `/ready` 200, auth 401 sin
+  key, `/documents` (27 blobs), `/search` con y sin `where` (rutas `gs://`
+  OK), `/chat` JSON y SSE (orden de eventos `[DONE]→[META]→[SOURCES]→[END]`),
+  y `/chat` con "informe 20260609" responde SOLO desde ese archivo (fallback
+  progresivo). OJO en Windows: probar `/chat` con curl usando
+  `--data-binary @archivo.json` en UTF-8 — el body inline con tildes llega
+  roto (400 "error parsing the body") por el codepage de la consola.
+- **Eval adaptado al corpus del bucket**: 18 casos en
+  `tests/eval/golden.jsonl`, 5/5 métricas al 100%, exit 0. Las notas de cada
+  caso documentan las particularidades del corpus (sección `bonos` tiene 1
+  chunk, `commodities` 4; fechas ambiguas 20260630/20260701 existen como IE
+  y LCD a la vez). 3 unit tests OK.
+- **GCS**: gcloud ADC de Joaco lee el bucket. Las **signed URLs siguen 502**
+  — falta el service account con clave JSON de Juan.
+- **Git**: commits locales, **sin push** (decisión Joaco 2026-07-13).
+- ⚠️ La password de la Supabase se va a **rotar pronto** — si la conexión
+  falla, pedirle a Joaco el connection string nuevo antes de debuggear.
 
 ## Pendientes / preguntas abiertas con Juan
 
-1. DB definitiva: ¿proyecto Supabase propio o compartir con rag_chatbot?
-   (resuelve el problema de duplicados de arriba)
-2. Service account para signed URLs (`storage.objectViewer` + clave JSON).
-3. Dónde se deploya (VM / Cloud Run / la misma terminal) — el Dockerfile ya está.
-4. ¿La terminal consume SSE o JSON? (soportamos ambos)
-5. Trigger de reindex en prod: cron → `POST /reindex` (actual) o GCS→Pub/Sub.
+1. Service account para signed URLs (`storage.objectViewer` + clave JSON).
+2. Dónde se deploya (VM / Cloud Run / la misma terminal) — el Dockerfile ya está.
+3. ¿La terminal consume SSE o JSON? (soportamos ambos)
+4. Trigger de reindex en prod: cron → `POST /reindex` (actual) o GCS→Pub/Sub.
+5. (Resuelto en versión mínima) DB definitiva: por ahora tabla propia
+   `outlier_chunks` en la Supabase compartida; si Juan prefiere proyecto
+   propio, es solo `DATABASE_URL` nuevo + migraciones + reingesta.
 
 ## Cómo ejecutar
 
